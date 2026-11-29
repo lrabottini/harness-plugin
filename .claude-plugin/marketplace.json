@@ -7,7 +7,7 @@
     {
       "name": "harness",
       "source": "./plugins/harness",
-      "version": "2.1.5",
+      "version": "2.1.6",
       "description": "Harness de desenvolvimento com guardrails e 12 skills do ciclo"
     }
   ]

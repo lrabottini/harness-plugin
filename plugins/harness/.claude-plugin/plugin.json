@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "2.1.5",
+  "version": "2.1.6",
   "description": "Harness de desenvolvimento: 12 skills do ciclo, subagentes de revisão e guardrails determinísticos.",
   "author": {
     "name": "lrabottini"
