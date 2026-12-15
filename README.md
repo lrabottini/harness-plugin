@@ -1,6 +1,12 @@
 # Harness (plugin do Claude Code)
 
-Skills e subagentes do harness. Para o guard (hooks), registre uma vez por máquina, em qualquer sistema operacional:
+Skills e subagentes do harness.
+
+Instalação do plugin (Claude Code 2.1.275 ou superior):
+
+    /plugin install harness --marketplace lrabottini/harness-plugin
+
+Para o guard (hooks), registre uma vez por máquina, em qualquer sistema operacional:
 
     python instalar-hooks.py --escopo usuario
     python doctor.py

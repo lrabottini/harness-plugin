@@ -1,6 +1,6 @@
 {
   "name": "harness",
-  "version": "X.Y.Z",
+  "version": "2.4.0",
   "description": "Harness de desenvolvimento: 14 skills (ciclo completo e feedback), subagentes de revisão e guardrails determinísticos.",
   "author": {
     "name": "lrabottini"
