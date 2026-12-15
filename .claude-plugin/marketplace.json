@@ -3,11 +3,12 @@
   "owner": {
     "name": "lrabottini"
   },
+  "description": "Marketplace do harness de desenvolvimento: skills, subagentes de revisão e guardrails para o Claude Code.",
   "plugins": [
     {
       "name": "harness",
       "source": "./plugins/harness",
-      "version": "X.Y.Z",
+      "version": "2.4.0",
       "description": "Harness de desenvolvimento com guardrails e 14 skills"
     }
   ]
