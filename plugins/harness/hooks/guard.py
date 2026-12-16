@@ -5,7 +5,7 @@ Escape hatch para o dono do harness: HARNESS_ADMIN=1 (só libera edição de .cl
 import json, ntpath, os, re, shlex, subprocess, sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
-from scanner import scan_text, fmt, CFG
+from scanner import scan_text, fmt, CFG, protected_branches as _protected_branches
 
 PROJECT_STR = os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
 _WIN = re.compile(r"^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/])")
@@ -163,22 +163,15 @@ def current_branch():
     except Exception:
         return ""
 
-GIT_TIMEOUT_S = 5  # consulta local ao git; se demorar, vale só a lista protected_branches (nunca libera nada a mais)
-
-def default_branch():
-    """Branch principal do repositório: o que origin/HEAD aponta (trunk, master, main ou qualquer nome).
-    Só leitura local, sem rede. Sem origin/HEAD (sem remoto, ou clone sem a referência) devolve '' e vale
-    só a lista protected_branches. Erro ou demora nunca reduz a proteção: a detecção apenas soma nomes."""
-    try:
-        r = subprocess.run(["git", "-C", str(PROJECT), "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD"],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=GIT_TIMEOUT_S)
-        ref = r.stdout.strip()
-    except Exception:
-        return ""
-    return ref.split("/", 1)[1] if ref.startswith("origin/") else ""
-
 SEGMENTO_CMD = re.compile(r"&&|\|\||[;|\n]")  # separadores de comando: ; && || | e quebra de linha
-GIT_PUSH = re.compile(r"\bgit\s+push\b(.*)")
+# Opções globais que o git aceita ANTES do subcomando: -C x, -c k=v, --git-dir=x ou --git-dir x, --no-pager etc.
+# Sem isso, 'git -C pasta push origin main' escapava de todas as regras de branch protegida.
+_VALOR = r"""(?:"[^"]*"|'[^']*'|\S+)"""
+GIT_OPCOES = (rf"(?:\s+(?:-[Cc]\s+{_VALOR}|--(?:git-dir|work-tree|namespace|exec-path|super-prefix|config-env)(?:=\S+|\s+{_VALOR})"
+              r"|--[\w-]+(?:=\S+)?|-[pP]))*")
+GIT_SUBCOMANDO = re.compile(rf"\bgit{GIT_OPCOES}\s+(push|commit|merge)\b")
+GIT_PUSH = re.compile(rf"\bgit{GIT_OPCOES}\s+push\b(.*)")
+TODOS_OS_BRANCHES = "*"  # marcador: push --all ou --mirror atinge também o branch protegido sem nomeá-lo
 
 def push_destinations(cmd):
     """Nomes de branch que cada 'git push' do comando atinge (PC-018). Olha só os argumentos do próprio push,
@@ -191,6 +184,7 @@ def push_destinations(cmd):
         try: toks = shlex.split(m.group(1), posix=True)
         except ValueError: toks = m.group(1).split()
         for t in toks:
+            if t in ("--all", "--mirror"): destinos.append(TODOS_OS_BRANCHES); continue
             if t.startswith("-"): continue
             ref = t.lstrip("+")
             if ":" in ref: ref = ref.split(":", 1)[1]
@@ -198,11 +192,8 @@ def push_destinations(cmd):
     return destinos
 
 def protected_branches():
-    """Lista configurada em harness.config.json mais o branch principal detectado."""
-    prot = set(CFG.get("protected_branches", []))
-    principal = default_branch()
-    if principal: prot.add(principal)
-    return prot
+    """Lista configurada em harness.config.json mais o branch principal detectado (regra única em scanner.py)."""
+    return _protected_branches(PROJECT)
 
 def _normalizar(cmd):
     """Desfaz ofuscações triviais antes de aplicar as regras: aspas vazias (c""url, .e''nv), crases do PowerShell
@@ -241,11 +232,13 @@ def check_bash(cmd):
             if not any(host == a or host.endswith("." + a) for a in allowed):
                 block(f"Bash: requisição para domínio não permitido ({host}). Ajuste allowed_domains via PR se for legítimo.")
     # branches protegidas
-    if re.search(r"\bgit\s+(push|commit|merge)\b", cmd):
+    if GIT_SUBCOMANDO.search(cmd):
         br = current_branch()
         prot = protected_branches()
         if br in prot: block(f"Bash: operação git na branch protegida '{br}'. Crie branch de feature (git checkout -b feat/...).")
-        if any(d in prot for d in push_destinations(cmd)):
+        destinos = push_destinations(cmd)
+        if TODOS_OS_BRANCHES in destinos: block("Bash: push de todos os branches (--all ou --mirror) inclui o branch protegido. Envie só o seu branch e abra PR.")
+        if any(d in prot for d in destinos):
             block("Bash: push direcionado a branch protegida. Abra PR.")
     # caminhos fora do projeto
     try: toks = shlex.split(cmd, posix=True)
